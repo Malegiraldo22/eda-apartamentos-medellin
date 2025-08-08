@@ -1,0 +1,400 @@
+---
+title: "EDA Apartamentos en Medellín"
+author: "Alejandro Giraldo"
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    latex_engine: xelatex
+    toc: true
+    toc_depth: 3
+    number_sections: true
+    pandoc_args:
+      - "--variable"
+      - "toc-title=Tabla de contenido"
+header-includes:
+  - \usepackage{tocloft}
+  - \renewcommand{\cftdot}{.}
+  - \renewcommand{\cftdotsep}{1}
+  - \usepackage{etoolbox}
+  - |
+    \AtBeginDocument{
+      \let\oldmaketitle\maketitle
+      \renewcommand{\maketitle}{
+        \oldmaketitle
+        \thispagestyle{empty}
+        \newpage
+      }
+    }
+---
+::: {=latex}
+\newpage
+:::
+
+# Introducción
+
+# Exploración inicial de datos
+
+```{r}
+#Importación de librerias
+library("dplyr")
+library("readxl")
+library("ggplot2")
+library("paletteer")
+library("knitr")
+```
+
+```{r}
+data <- read.csv('BASES/Apartamentos_Medellin.csv')
+
+head(data)
+```
+
+```{r}
+tail(data)
+```
+
+Al utilizar las funciones `head()` y `tail()` se identificaron 694 filas de datos, con las siguientes columnas: `X`, `precio`, `mt2`, `ubicación`, `estrato`, `alcobas`, `baños`, `balcón`, `parqueadero`, `administración`, `avalúo` y `terminado`.
+
+La columna `X` representa simplemente el número de fila original del archivo .csv y no está relacionada con ninguna característica del apartamento. Dado que esta información es redundante (el índice de fila ya está implícito en R), se decide eliminarla para evitar interferencias en el análisis posterior.
+
+```{r}
+data <- data %>% select(-X)
+
+head(data)
+```
+
+```{r}
+str(data)
+```
+```{r}
+summary(data)
+```
+```{r}
+colSums(is.na(data))
+```
+
+Al aplicar el conteo de valores vacíos y realizar una inspección adicional con `summary()`, se confirma que no existen datos faltantes evidentes, lo cual facilita el tratamiento estadístico y gráfico de las variables. R reconoció correctamente los tipos de datos de cada columna al importar el archivo, por lo que no fue necesario convertirlos manualmente.
+
+En el análisis preliminar de variables numéricas, se observa que `precio`, `mt2`, `administración` y `avalúo` presentan una dispersión considerable. Esto se evidencia por la amplia diferencia entre el tercer cuartil y el valor máximo en sus resúmenes estadísticos, lo que sugiere la posible presencia de valores atípicos o una distribución sesgada hacia la derecha.
+
+En cuanto a la variable `alcobas`, aunque el tercer cuartil se encuentra en 3, el valor máximo llega hasta 14 habitaciones. Este comportamiento sugiere que podría haber apartamentos de tipo penthouse o viviendas institucionales dentro del conjunto de datos.
+
+De las 11 columnas disponibles, las variables `precio`, `mt2`, `administracion` y `avaluo` son de tipo **numérico continuo**, ya que pueden asumir una amplia gama de valores dentro de un intervalo. Las variables `estrato`, `alcobas` y `baños` son de tipo **numérico discreto**, pues representa categorías socioeconómicas en forma de números enteros.
+
+El resto de variables son **cualitativas**. Entre ellas, `ubicación` puede considerarse **cualitativa ordinal**, aunque nominal por naturaleza, se puede ordenar según criterios económicos como la mediana del precio para facilitar la visualización. Por otro lado, `balcon`, `parqueadero` y `terminado` son variables **cualitativas nominales**, ya que representan categorías sin un orden específico.
+
+# Análisis de la variable "Precio"
+
+```{r}
+data %>% summarize(
+  media = median(data$precio, na.rm = TRUE),
+  mediana = median(data$precio, na.rm = TRUE),
+  máximo = max(data$precio, na.rm = TRUE),
+  mínimo = min(data$precio, na.rm = TRUE),
+  varianza = var(data$precio, na.rm = TRUE),
+  desviacion = sd(data$precio, na.rm = TRUE),
+  Q1 = quantile(data$precio, probs=0.25, na.rm = TRUE),
+  Q2 = quantile(data$precio, probs=0.50, na.rm = TRUE),
+  Q3 = quantile(data$precio, probs=0.75, na.rm = TRUE),
+  rango = IQR(data$precio, na.rm = TRUE),
+)
+```
+
+Se calcularon las medidas de tendencia central y dispersión para la variable `precio` utilizando la función `summarize()`de dplyr, con el objetivo de obtener una visión general del comportamiento de los precios de los apartamentos de Medellín. Se encontró que la media y la mediana del precio son ambas de $245.000.000, lo cual sugiere una distribución aproximadamente simétrica, al menos en su centro, ya que en distribuciones sesgadas estas medidas tienden a diferir.
+
+El valor mínimo es de \$25.000.000 y el máximo es de \$1.700.000.000, es una diferencia considerable que evidencia alta dispersión y la posible presencia de valores atípicos. Esta amplitud también se refleja en el rango intercuartil (IQR) de $220.000.000, que representa el intervalo donde se concentra el 50% central de los precios entre Q1 y Q3.
+
+La desviación estándar, de aproximadamente \$247.614.900 indica que, en promedio, los precios varían en esa magnitud respecto a la media. Este valor es casi igual a la media misma, lo que refuerza la idea de alta variabilidad. Por su parte la varianza asciende a $61.313.150.000.000 un valor que parece muy grande pero es coherente con su naturaleza cuadrática, ya que se mide en millones al cuadrado.
+
+En conjunto, la dispersión tan alta observada en los precios de los apartamentos puede estar influenciada por la presencia de zonas exclusivas en Medellín, especialmente El Poblado y Laureles. Según un estudio reciente sobre la movilidad del mercado residencial, estas comunas aparecen como centros donde se concentran "conjuntos habitacionales de muy alto costo" y representan focos clave de segregación residencial (Santana-Rivas, 2024).
+
+De igual manera, informes inmobiliarios publicados tanto por la revista Semana (2021) registran que el precio por metro cuadrado en El Poblado puede llegar a superar los 10 millones de pesos y en Laureles los 6 millones, mientras que datos de La Haus (2020) y Habi (2021), ambas plataformas de compra y venta de vivienda, ubican la mediana por metro cuadrado en ese rango alto en ambas zonas. 
+
+```{r}
+boxplot(data$precio,
+        main = "Dispersión de precios inmobiliarios en Medellín",
+        ylabel = "Precio",
+        horizontal = TRUE)
+```
+
+Al realizar el boxplot para la variable `precio`, se observa que la mayor parte de los valores se encuentran concentrados en un rango relativamente bajo, mientras que existen múltiples valores atípicos que superan ampliamente el límite superior del rango intercuartil.
+
+La mediana se ubica cerca del centro de la caja, lo cual inicialmente sugiere cierta simetría, pero la presencia masiva de valores extremos hacia la derecha genera una asimetría positiva en la distribución.
+
+Esta distribución sesgada puede explicarse por la existencia de zonas de alta valorización en Medellín mencionadas anteriormente, como El Poblado o Laureles, donde el precio de los inmuebles es sustancialmente mayor al promedio de la ciudad. Estas zonas pueden influir en la dispersión y elevar los valores máximos del conjunto de datos.
+
+```{r}
+data %>%
+  mutate(ubicacion = reorder(ubicacion, precio, FUN = median)) %>%
+  ggplot(aes(x = ubicacion, y = precio, fill = ubicacion)) +
+  geom_boxplot() +
+  labs(
+    title = "Distribución de precio por ubicación",
+    x = "Ubicación",
+    y = "Precio (en millones COP)"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.position = "none")
+
+```
+
+En el gráfico de cajas se representa la distribución del precio de los apartamentos en Medellín según la ubicación. Las ubicaciones fueron ordenadas de forma creciente con base en la mediana del precio, lo que permite una comparación visual directa de los mercados inmobiliarios locales.
+
+Se observa una clara estratificación en el mercado. Sectores como Centro, Norte y Occidente presentan los precios medianos más bajos y una dispersión relativamente contenida. Esto sugiere una mayor homogeneidad en la oferta de vivienda, posiblemente ligada a un stock de inmuebles más antiguo y a características socioeconómicas específicas de estas zonas, que históricamente han concentrado poblaciones de ingresos medios y bajos. Informes del Área Metropolitana del Valle de Aburrá (2022) señalan que estas zonas también concentran una alta actividad comercial y de servicios que puede influir en el tipo de desarrollo residencial.
+
+En un nivel intermedio se encuentran Belén Guayabal y Aburrá Sur. Ambas presentan medianas y niveles de dispersión similares. Su perfil corresponde a zonas de clase media con un desarrollo inmobiliario en expansión, combinando barrios tradicionales con nuevos proyectos de vivienda que atraen a familias y profesionales jóvenes, lo que explica su posición central en el espectro de precios.
+
+En el extremo superior, Laureles y El Poblado, registran no solo las medianas de precios más altas, sino también la mayor variabilidad. El gran número de valores atípicos en El Poblado, visible en el gráfico, evidencia un segmento de lujo con precios que se desmarcan significativamente del resto del mercado.
+
+Esta diferencia puede explicarse por factores como el nivel socioeconómico de las zonas, el tipo de construcciones, la valorización del suelo y la demanda residencial. Según datos del portal inmobiliario La Haus (2020) y el informe de Habi (2021), El Poblado tiene uno de los precios por metro cuadrado más altos de la ciudad, superando los \$10 millones de pesos, mientras que Laureles alcanza en promedio los \$6 millones. La revista Semana (2021) también ubica a estos dos sectores como los más costosos para vivir en Medellín, tanto en venta como en arriendo.
+
+Esta tendencia ha sido analizada en estudios académicos que señalan a El Poblado y Laureles como zonas de alta segregación socioespacial y concentración de renta, lo cual influye directamente en los precios del suelo y de las unidades habitacionales (Santana-Rivas, 2024). Este patrón es consistente con el comportamiento del gráfico, donde estas zonas concentran la mayor parte de los valores extremos en el rango alto.
+
+# Análisis de la variable "Precio Vs mt2"
+
+```{r}
+ggplot(data, aes(x=mt2, y=precio)) + 
+  geom_point(alpha = 0.6, color = "#0072B2") +
+  labs(
+    title = "Relación entre el área (mt2) y precio de apartamentos",
+    x = "Área (metros cuadrados)",
+    y = "Precio (Millones COP)"
+  ) + theme_minimal()
+```
+
+```{r}
+data %>%
+  summarise(
+    covarianza = cov(precio, mt2),
+    correlacion = cor(precio, mt2)
+  )
+```
+
+
+Se construyó un gráfico de dispersión con ggplot2, usando la variable `mt2` en el eje x y `precio` en el eje y, con transparencia en los puntos para mitigar la sobreposición. Cada punto representa un apartamento del dataset. Permitiendo observar la relación bivariada entre área y precio.
+
+Se evidencia una relación positiva, a mayor área construida, mayor tiende a ser el precio del inmueble. Esto se confirma estadísticamente al calcular la covarianza entre ambas variables, la cual es de 15874,11, lo que indica una variación conjunta en la misma dirección. No obstante, la covarianza depende de las unidades de medida y no permite interpretar la intensidad de la relación. Por ello, se complementa con el coeficiente de correlación de Pearson, cuyo valor es de 0.858. Este resultado indica una correlación positiva fuerte entre el precio y el área de los inmuebles, lo cual respalda la tendencia observada en el gráfico.
+
+Sin embargo, la dispersión es amplia, especialmente en las áreas superiores a 200 metros cuadrados, donde el precio varía demasiado. Esto sugiere que además del tamaño, otros factores como la ubicación, el estrato socioeconómico y las características del apartamento inciden en el precio final.
+
+También se aprecia la existencia de valores atípicos. Inmuebles con precios significativamente superiores al resto, incluso en áreas pequeñas o medianas. Estos puntos pueden corresponder a apartamentos de lujo en zonas exclusivas donde el precio por metro cuadrado es sustancialmente mayor.
+
+```{r}
+data %>%
+  group_by(ubicacion) %>%
+  summarise(
+    covarianza = cov(mt2, precio),
+    correlacion = cor(mt2, precio)
+  )
+```
+
+
+```{r}
+pal <- c("centro"="#E69F00", "norte"="#56B4E9", "occidente"="#009E73",
+         "belen guayabal"="#F0E442", "aburra sur"="#0072B2",
+         "laureles"="#D55E00", "poblado"="#CC79A7")
+ggplot(data, aes(x = mt2 , y = precio, color = ubicacion)) +
+  geom_point(alpha = 0.7) +
+  scale_color_manual(values = pal) +
+  labs(title = "Relación entre Precio y área según ubicación",
+       x = "Área (metros cuadrados)", y = "Precio (millones COP)", color="Ubicación") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle=45,hjust=1))
+```
+
+```{r}
+ggplot(data, aes(x = reorder(ubicacion, precio, median), y = precio, color = ubicacion)) +
+  geom_point(alpha = 0.7) +
+  scale_color_manual(values = pal) +
+  labs(title = "Rango de precios según ubicación",
+       x = "Ubicación", y = "Precio (millones COP)", color="Ubicación") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle=45,hjust=1))
+```
+
+Se presentan dos gráficos complementarios para analizar el comportamiento del precio de los apartamentos en Medellín según su ubicación y tamaño.
+
+En el primer gráfico titulado "Relación entre área y precio según ubicación", se observa una clara correlación positiva entre el área construida y el precio como se mencionó anteriormente. En zonas como El Poblado y Laureles, representadas en rosado y naranja respectivamente, los precios son significativamente más altos incluso para áreas medianas. Esto indica que en estas zonas el precio por metro cuadrado es considerablemente superior. En contraste, zonas como centro, norte y occidente muestran una relación más proporcional: a mayor área, mayor precio, pero con menos dispersión y sin valores extremos.
+
+Estos patrones fueron respaldados por el cálculo de la covarianza y la correlación entre las variables precio y mt2 para cada ubicación. Por ejemplo, El Poblado tiene la mayor covarianza (20504.57) y una fuerte correlación positiva (0.82), lo que indica que a medida que aumenta el área, el precio se incrementa de forma pronunciada y consistente. Laureles también muestra una correlación alta (0.79), mientras que zonas como Centro y Occidente presentan correlaciones igualmente fuertes (0.89 y 0.76, respectivamente), aunque con menor covarianza, lo cual implica un menor grado de dispersión en los valores absolutos de precio. En contraste, sectores como Norte presentan una correlación moderada (0.49), lo cual sugiere que en esas zonas la relación entre área y precio es menos estable o está mediada por otras variables.
+
+La segunda gráfica titulada "Comparación de precios por ubicación" refuerza este patrón, al mostrar la densidad de precios dentro de cada zona sin tener en cuenta el área. Allí se aprecia que El Poblado y Laureles concentran los precios más elevados y una mayor dispersión interna, mientras que en sectores como Norte y Centro tienen precios más homogéneos y contenidos.
+
+Esta diferencia responde a fenómenos de valorización y segmentación socioespacial en la ciudad. Vale recordar que según La Haus (2020), el precio por metro cuadrado en El Poblado puede superar los 10 millones de pesos, mientras que en Laureles ronda alrededor de los 6 millones. Estos valores se relacionan con factores como el nivel socioeconómico, infraestructura, demanda, oferta de servicios y cercanía a zonas comerciales o de entretenimiento. De acuerdo con Santana-Rivas (2024), estas comunas también representan centros de concentración de renta y segregación residencial en Medellín.
+
+# Tablas de contingencia
+
+```{r}
+tabla_contingencia <- table(data$ubicacion, data$estrato)
+tabla_totales <- addmargins(tabla_contingencia)
+tabla_df <- as.data.frame.matrix(tabla_totales)
+kable(tabla_df, 
+      caption = "Distribución de partamentos por ubicación y estrato (con totales)",
+      col.names = paste("Estrato", colnames(tabla_df)))
+```
+
+Según la tabla, en El Poblado hay 7 apartamentos que están clasificados como estrato 4. Este valor es notoriamente bajo en comparación con los 238 apartamentos que se clasifican en estrato 6. Esto puede parecer contradictorio si se considera que El Poblado es reconocido como el sector más exclusivo de Medellín.
+
+Esta situación puede explicarse por varios factores:
+
+* En barrios tradicionales del Poblado como Manila, Provenza o Patio Bonito, aún existen edificios o unidades residenciales antiguas que no han sido objeto de valorización catastral reciente. Estas construcciones pueden conservar una clasificación de estrato 4, pese a estar rodeadas de desarrollos más lujosos.
+
+* También puede haber zonas de transición urbana o sectores con mezcla de usos comercial/residencial que ralentizan el proceso de estratificación. En algunos casos, estos apartamentos podrían formar parte de edificaciones con licencias antiguas o viviendas subdivididas que no fueron revalorizadas.
+
+* Este fenómeno también ha sido analizado en estudios académicos como el de Bayro García Correa (2019), quien documenta que en barrios como El Poblado pueden haber microzonas con diferente estrato, dependiendo de factores como el acceso a vías, arborización, pendiente del terreno, disponibilidad de servicios públicos y antigüedad de la construcción.
+
+* En su boletín de mercado, Habi (2021) y La Haus (2020) también han señalado que El Poblado combina unidades de lujo de reciente construcción con otras más antiguas, lo cual puede reflejarse en la diversidad de precios por metro cuadrado y, por extensión, en la estratificación de algunos casos puntuales.
+
+# Cálculo de probabilidades
+
+## ¿Cuál es la probabilidad de que un apartamento tenga parqueadero?
+
+```{r}
+probabilidad <- mean(data$parqueadero == "si", na.rm=TRUE)
+cat("Probabilidad de que un apartamento tenga parqueadero: ", 
+    round(probabilidad * 100, 2), "%")
+```
+De esta manera se encuentra que dentro del conjunto de datos analizado, aproximadamente 8 de cada 10 apartamentos cuentan con parqueadero. Este resultado puede analizarse desde distintas perspectivas:
+
+* **Alta prevalencia**: Un valor de probabilidad mayor al 80% sugiere que disponer de parqueadero es una característica común entre los apartamentos en Medellín incluidos en el dataset.
+
+* **Distribución sesgada**: Como la proporción es claramente alta, esto indica una distribución sesgada hacia apartamentos que incluyen parqueadero. Puede implicar que el conjunto de datos está conformado por viviendas de gama media alta donde esta característica es habitual.
+
+* **Expectativa del mercado**: En Medellín, especialmente en zonas como El Poblado, Laureles o Aburrá Sur, el parqueadero suele ser un atributo estándar en construcciones recientes o de nivel medio alto. Esto se alinea con lo observado en el dataset.
+
+* **Zonificación y estrato**: Este alto porcentaje también puede estar influenciado por el estrato socioeconómico predominante de los apartamentos incluidos. Según informes del Área Metropolitana del Valle de Aburrá y plataformas como La Haus, el parqueadero es más frecuente en estratos 4, 5 y 6, donde hay mayor disponibilidad de automóviles privados y exigencias de infraestructura
+
+```{r}
+data %>%
+  group_by(ubicacion) %>%
+  summarise(
+    total = n(),
+    con_parqueadero = sum(parqueadero == "si"),
+    probabilidad = round(mean(parqueadero == "si") * 100, 2)
+  ) %>%
+  arrange(desc(probabilidad))
+```
+
+```{r}
+data %>%
+  group_by(estrato) %>%
+  summarise(
+    total = n(),
+    con_parqueadero = sum(parqueadero == "si"),
+    probabilidad = round(mean(parqueadero == "si") * 100, 2)
+  ) %>%
+  arrange(desc(probabilidad))
+```
+
+Se calculó la probabilidad condicional de que un apartamento cuente con parqueadero dado que está ubicado en una zona específica. Para ello, se utilizó la proporción de apartamentos con parqueadero dentro de cada grupo de ubicación, lo cual es equivalente al cálculo empírico de P(parqueadero | ubicación). De esta manera, se observa una fuerte relación entre nivel socioeconómico y disponibilidad de parqueadero. Por ejemplo, en El Poblado y Laureles, mas del 90% de los apartamentos cuentan con parqueadero, mientras que en sectores como Centro o Norte esta proporción desciende notablemente. Un patrón similar se repite al analizar por estrato: en el estrato 6, casi todos los apartamentos tienen parqueadero (99%), mientras que en estratos 2 y 3 la disponibilidad cae por debajo del 50%. Esto refuerza la idea de que el parqueadero funciona como un indicador directo del nivel socioeconómico del inmueble y está alineado con patrones de movilidad urbana centrandos en el automóvil en sectores de mayor ingreso (Bayro García, 2019)
+
+## ¿Cuál es la probabilidad de que un apartamento en un estrato 3 tenga un precio superior a 100 millones de pesos?
+
+```{r}
+prob1 <- mean(data$precio[data$estrato == 3] > 100)
+cat("La probabilidad de que un apartamento en estrato 3 tenga un precio superior \na 100 millones de pesos es: ", round(prob1 * 100, 2), "%")
+```
+
+Se estimó la probabilidad de que un apartamento clasificado en estrato 3 tenga un precio superior a \$100 millones de pesos, encontrando un valor de 75.16%. Esto indica que una gran mayoría de viviendas en este estrato superan dicho umbral, lo cual puede ser explicado por varios factores: por un lado, el valor de los inmuebles ha aumentado considerablemente en la última década en Medellín. Por el otro, el estrato socioeconómico no siempre guarda una relación directa con el precio del inmueble, ya que está definido a partir de condiciones del entorno más que del valor comercial. Este resultado sugiere que incluso en estratos medios es común encontrar apartamentos valorizados, lo que puede ser reflejo de procesos de renovación urbana, mejoras en la infraestructura barrial o del aumento en la demanda de vivienda urbana formal.
+
+## ¿Cuál es la probabilidad de que un apartamento tenga más de 3 alcobas dado que está ubicado en el norte de la ciudad?
+
+```{r}
+prob1 <- mean(data$alcobas[data$ubicacion == "norte"] > 3)
+cat("La probabilidad de que un apartamento tenga más de 3 alcobas dado que está \nubicado en el norte de la ciudad es: ", round(prob1 * 100, 2), "%")
+```
+
+Al calcular la probabilidad de que un apartamento ubicado en el norte de Medellín tenga más de tres alcobas, se obtuvo un valo de apenas 10%. Esto sugiere que la mayoría de viviendas en esta zona son unidades de tamaño reducido, probablemente con 2 o 3 habitaciones. Esta tendencia puede explicarse por la alta presencia de proyectos de vivienda de interés social (VIS) en las comunas del norte, donde las viviendas están diseñadas para ajustarse a criterios de eficiencia y subsidios gubernamentales, generalmente con áreas compactas. De acuerdo con el Plan de Ordenamiento Territorial (Secreataría de Planeación, 2022), estas comunas concentran la mayor proporción de oferta inmobiliaria dirigida a los estratos 2 y 3, caracterizada por edificaciones multifamiliares de alta densidad. Además, aunque los hogares en estos sectores pueden tener mayor número de integrantes, esto no implica necesariamente más habitaciones. 
+
+## Si se sabe que un apartamento tiene balcón, ¿cuál es la probabilidad de que tenga más de dos baños?
+
+```{r}
+prob1 <- mean(data$banos[data$balcon == "si"] > 2)
+cat("La probabilidad de que tenga más de dos baños dado que un apartamento tiene balcón es: ",
+    round(prob1 * 100, 2), "%")
+```
+Al estimar la probabilidad condicional de que un apartamento tenga más de dos baños, dado que dispone de balcón, se obtuvo un valor de 31.83%. Esto indica que solo uno de cada tres apartamentos con balcón posee más de dos baños, lo cual refleja que si bien el balcón es un indicador de cierto nivel de diseño moderno o confort, no implica necesariamente una distribución interna amplia. Según La Haus (2020), los apartamentos con más de dos baños suelen coincidir con unidades de mayores dimensiones, ubicadas en sectores de estrato alto y con una oferta más exclusiva. En ese sentido, el resultado refleja que muchos apartamentos con balcón aún pertenecen a segmentos de clase media, con espacios optimizados y diseño funcional pero sin exceso de áreas húmedas.
+
+# Teorema de Bayes
+
+Supongamos que un estudiante está interesado en un apartamento espacioso y cómodo para su familia. Su criterio principal para considerarlo es que tenga 3 o más baños, ya que esto suele correlacionarse con un mayor tamaño y mejores acabados.
+Navegando por un portal, encuentra un anuncio que parece prometedor. El anuncio es un poco vago y no especifica el número de baños. Sin embargo, destaca dos características que le gustan mucho:
+
+1. Tiene balcón
+2. Tiene parqueadero
+
+Su intuición le dice que la combinación de balcón y parqueadero aumenta mucho la probabilidad de que el apartamento sea de gama alta y, por lo tanto, tenga los 3 baños que busca. Pero, ¿cuánto exactamente? Decide no dejarse llevar por la emoción y calcularlo.
+
+Así pues, la pregunta a resolver es:
+
+Dado que un apartamento tiene balcón y parqueadero, ¿cuál es la probabilidad de que tenga 3 o más baños?
+
+Para resolver este problema se deben definir los eventos:
+* A (Hipótesis): El apartamento tiene 3 o más baños
+* B (Evidencia Compuesta): El apartamento tiene balcón y tiene parqueadero
+* P(A|B): La probabilidad de que tenga más de tres baños, dado que tiene balcón y parqueadero
+
+Y se debe calcular lo siguiente:
+
+1. Probabilidad a priori P(A):
+
+En otras palabras, ¿cuál es la probabilidad de que cualquier apartamento en la ciudad tenga 3 o más baños?
+
+```{r}
+P_A <- mean(data$banos >= 3)
+cat("P(A) - Probabilidad de tener 3 o más baños: ", round(P_A * 100, 2), "%")
+```
+
+2. Probabilidad total de la evidencia compuesta P(B):
+
+¿Cuál es la probabilidad de que un apartamento cualquiera tenga ambas características: balcón y parqueadero?
+
+```{r}
+P_B <- mean(data$balcon == "si" & data$parqueadero == "si")
+cat("P(B) - Probabilidad de tener balcón y parqueadero: ", round(P_B * 100, 2), "%")
+```
+
+3. Verosimilitud P(B|A):
+
+Si nos enfocamos únicamente en el grupo de apartamentos que ya sabemos que tienen 3 o más baños, ¿cuál es la probabilidad de que uno de ellos tenga balcón y parqueadero?
+
+```{r}
+apt_premium <- data[data$banos >= 3, ]
+P_B_dado_A <- mean(apt_premium$balcon == "si" & 
+                     apt_premium$parqueadero == "si")
+cat("P(B|A) - Probabilidad de tener balcon y parqueadero dado que \n
+    tiene 3 o más baños: ", round(P_B_dado_A * 100, 2), "%")
+```
+
+Una vez calculados estos valores, se puede calcular la probabilidad de de que un apartamento tenga más de 3 baños, dado que tiene balcón y parqueadero
+
+```{r}
+P_A_dado_B <- (P_B_dado_A * P_A / P_B)
+
+cat("La probabilidad de que un apartamento tenga más de 3 baños, dado que tiene\n
+    balcón y parquedero es: ", 
+    round(P_A_dado_B * 100, 2), "%")
+```
+
+La probabilidad condicional calculada indica que, aunque la probabilidad general de encontrar un apartamento con 3 o más baños es del 29.68%, esta se incrementa a 35.48% si ya sabemos que el apartamento tiene balcón y parqueadero.
+
+Esto significa que el conjunto de características "balcón y parqueadero" efectivamente aumenta la probabilidad de que el apartamento tenga tres o más baños, aunque no de forma determinante. La combinación es un indicio moderado de un inmueble más amplio, pero no suficiente por sí sola para garantizarlo.
+
+Este resultado refleja la utilidad del teorema de Bayes para tomar decisiones informadas en contextos de incertidumbre, como es el caso de un comprador que no cuenta con toda la información del inmueble. A pesar de que la intuición del estudiante era correcta al suponer que balcón y parqueadero podrían implicar un apartamento más amplio, los datos le permiten cuantificar esta intuición y manejar expectativas de manera más realista.
+
+# Referencias
+
+Área Metropolitana del Valle de Aburrá. (2024). Directrices Metropolitanas de Ordenamiento Territorial. Medellín: AMVA. https://alphasig.metropol.gov.co/normograma/compilacion/docs/a_amva_0008_2023.htm
+
+Bayro García Correa, C. (2019). La segregación territorial y la revisión general de la estratificación socioeconómica en Medellín. Universidad de Antioquia
+
+Habi. (2021, noviembre 26). Precio del metro cuadrado en Medellín: Lo que debes saber. Habi. https://blog-v2.habi.co/blog/precio-metro-cuadrado-medellin
+
+La Haus. (2020, abril 16). Valor del metro cuadrado en Medellín y Envigado: Descubre las zonas más costosas. La Haus. https://www.lahaus.com/blog/zonas/valor-metro-cuadro-medellin-envigado
+
+Santana-Rivas, L.D. (2024). Los precios de la vivienda en Medellín: ¿Crisis urbana coyuntural o estructural?. Bitácora Urbano Territorial, 34(II): 228-242. https://doi.org/10.15446/bitacora.v34n2.109348
+
+Secretaría de Planeación de Medellín. (2022). Plan de Ordenamiento Territorial. Alcaldía de Medellín. https://www.medellin.gov.co/es/wp-content/uploads/2022/10/POT-Medellin.pdf
+
+Semana. (2021, marzo 3). Estos son los barrios más costosos de Medellín: ¿Cuánto cuesta el metro cuadrado? Semana. https://www.semana.com/economia/inversionistas/articulo/estos-son-los-barrios-mas-costosos-de-medellin-cuanto-cuesta-el-metro-cuadrado/202127/
